@@ -127,10 +127,10 @@ async function processDataInBackground(accessToken, instanceUrl, stageName, batc
       try {
         const dataCloudQuery = `${query} LIMIT ${batchSize} OFFSET ${offset}`;
         
-        // Use Salesforce Connect API for CDP Query (same as Apex ConnectApi.CdpQuery.queryAnsiSqlV2)
-        // This requires POST to /services/data/vXX.0/connect/query/cdp
-        const cdpApiUrl = `${instanceUrl}/services/data/v59.0/connect/query/cdp`;
-        const response = await axios.post(cdpApiUrl, {
+        // Use SSOT Query API (Single Source of Truth) - the correct endpoint for Data Cloud
+        // Documentation: /services/data/vXX.0/ssot/query
+        const ssotApiUrl = `${instanceUrl}/services/data/v60.0/ssot/query`;
+        const response = await axios.post(ssotApiUrl, {
           sql: dataCloudQuery
         }, {
           headers: {
@@ -139,8 +139,8 @@ async function processDataInBackground(accessToken, instanceUrl, stageName, batc
           }
         });
         
-        // ConnectApi returns: { data: [[row1], [row2], ...], metadata: {...} }
-        const records = response.data.data || [];
+        // SSOT API returns: { rowData: [[row1], [row2], ...], metadata: {...} }
+        const records = response.data.rowData || [];
         
         if (!records || records.length === 0) {
           console.log('✅ No more records to process');
