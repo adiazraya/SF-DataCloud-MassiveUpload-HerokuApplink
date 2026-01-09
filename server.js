@@ -146,8 +146,9 @@ async function processDataInBackground(accessToken, instanceUrl, stageName, batc
         console.log(`📋 Response keys: ${Object.keys(response.data).join(', ')}`);
         console.log(`📋 Full response: ${JSON.stringify(response.data).substring(0, 500)}`);
         
-        // SSOT API returns: { rowData: [[row1], [row2], ...], metadata: {...} }
-        const records = response.data.rowData || [];
+        // SSOT API returns: { data: [{obj1}, {obj2}, ...], rowCount: 100, ... }
+        // NOT rowData, and NOT arrays - it returns objects!
+        const records = response.data.data || [];
         
         if (!records || records.length === 0) {
           console.log('✅ No more records to process');
@@ -160,14 +161,14 @@ async function processDataInBackground(accessToken, instanceUrl, stageName, batc
         console.log(`📥 Retrieved ${records.length} records from Data Cloud`);
         
         // Transform Data Cloud results to Salesforce format
-        // Data Cloud CDP API returns arrays: [ExternalId__c, Account__c, Name__c, stagename__c, CloseDate__c, Amount__c]
+        // SSOT API returns objects with field names, not arrays
         const opportunities = records.map(r => ({
-          External_ID__c: r[0],  // ExternalId__c
-          AccountId: r[1],        // Account__c
-          Name: r[2],             // Name__c
-          StageName: r[3],        // stagename__c
-          CloseDate: r[4],        // CloseDate__c
-          Amount: r[5]            // Amount__c
+          External_ID__c: r.ExternalId__c,
+          AccountId: r.Account__c,
+          Name: r.Name__c,
+          StageName: r.stagename__c,  // Note: lowercase in DC
+          CloseDate: r.CloseDate__c,
+          Amount: r.Amount__c
         }));
         
         if (!dryRun) {
