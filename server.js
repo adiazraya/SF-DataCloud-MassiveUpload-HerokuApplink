@@ -39,10 +39,27 @@ app.post('/api/load-opportunities', async (req, res) => {
     }
     console.log(`📊 Batch size: ${batchSize}, Dry run: ${dryRun}`);
     
+    // Get credentials from AppLink headers or environment variables
+    const accessToken = req.headers['x-sfdc-authorization'] || 
+                       req.headers['authorization']?.replace('Bearer ', '') ||
+                       SALESFORCE_ACCESS_TOKEN;
+    const instanceUrl = req.headers['x-sfdc-instance-url'] || 
+                       SALESFORCE_INSTANCE_URL;
+    
+    console.log(`🔐 Instance URL: ${instanceUrl ? 'Found' : 'Missing'}`);
+    console.log(`🔐 Access Token: ${accessToken ? 'Found' : 'Missing'}`);
+    
+    if (!accessToken || !instanceUrl) {
+      return res.status(401).json({
+        success: false,
+        error: 'Missing Salesforce credentials. Ensure AppLink is configured correctly.'
+      });
+    }
+    
     // Initialize Salesforce connection (using AppLink-provided credentials)
     const conn = new jsforce.Connection({
-      instanceUrl: SALESFORCE_INSTANCE_URL,
-      accessToken: SALESFORCE_ACCESS_TOKEN
+      instanceUrl: instanceUrl,
+      accessToken: accessToken
     });
     
     // Build Data Cloud query - stageName is optional filter
