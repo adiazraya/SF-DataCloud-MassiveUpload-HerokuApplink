@@ -127,9 +127,9 @@ async function processDataInBackground(accessToken, instanceUrl, stageName, batc
       try {
         const dataCloudQuery = `${query} LIMIT ${batchSize} OFFSET ${offset}`;
         
-        // Use Data Cloud ANSI SQL Query API (same as ConnectApi.CdpQuery.queryAnsiSqlV2 in Apex)
-        // Endpoint: /services/data/vXX.0/query/ansi-sql
-        const cdpApiUrl = `${instanceUrl}/services/data/v59.0/query/ansi-sql`;
+        // Use Salesforce Connect API for CDP Query (same as Apex ConnectApi.CdpQuery.queryAnsiSqlV2)
+        // This requires POST to /services/data/vXX.0/connect/query/cdp
+        const cdpApiUrl = `${instanceUrl}/services/data/v59.0/connect/query/cdp`;
         const response = await axios.post(cdpApiUrl, {
           sql: dataCloudQuery
         }, {
@@ -139,6 +139,7 @@ async function processDataInBackground(accessToken, instanceUrl, stageName, batc
           }
         });
         
+        // ConnectApi returns: { data: [[row1], [row2], ...], metadata: {...} }
         const records = response.data.data || [];
         
         if (!records || records.length === 0) {
