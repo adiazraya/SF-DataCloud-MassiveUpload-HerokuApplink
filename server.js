@@ -56,6 +56,33 @@ app.post('/api/load-opportunities', async (req, res) => {
       });
     }
     
+    // For large datasets, return immediately and process in background
+    // Send 202 Accepted - Processing started
+    res.status(202).json({
+      success: true,
+      message: 'Processing started in background',
+      stageName: stageName || 'ALL',
+      batchSize,
+      dryRun,
+      note: 'Check Heroku logs for progress: heroku logs --tail -a datacloud-sync-adr'
+    });
+    
+    // Continue processing in background after response is sent
+    processDataInBackground(accessToken, instanceUrl, stageName, batchSize, dryRun, startTime);
+    
+  } catch (error) {
+    console.error('💥 Fatal error:', error);
+    res.status(500).json({
+      success: false,
+      error: error.message,
+      stack: process.env.NODE_ENV === 'development' ? error.stack : undefined
+    });
+  }
+});
+
+// Background processing function
+async function processDataInBackground(accessToken, instanceUrl, stageName, batchSize, dryRun, startTime) {
+  try {
     // Initialize Salesforce connection (using AppLink-provided credentials)
     const conn = new jsforce.Connection({
       instanceUrl: instanceUrl,
@@ -85,7 +112,9 @@ app.post('/api/load-opportunities', async (req, res) => {
     let totalFailed = 0;
     let batchCount = 0;
     let offset = 0;
+    let consecutiveErrors = 0;
     const maxRecords = 2000000; // Safety limit
+    const maxConsecutiveErrors = 3; // Stop after 3 consecutive query failures
     
     // Process in batches
     while (totalProcessed < maxRecords) {
@@ -103,6 +132,9 @@ app.post('/api/load-opportunities', async (req, res) => {
           console.log('✅ No more records to process');
           break;
         }
+        
+        // Reset consecutive errors on successful query
+        consecutiveErrors = 0;
         
         console.log(`📥 Retrieved ${records.length} records from Data Cloud`);
         
@@ -158,6 +190,13 @@ app.post('/api/load-opportunities', async (req, res) => {
         
       } catch (queryError) {
         console.error(`❌ Batch ${batchCount} query failed:`, queryError.message);
+        consecutiveErrors++;
+        
+        if (consecutiveErrors >= maxConsecutiveErrors) {
+          console.error(`🛑 Stopping: ${maxConsecutiveErrors} consecutive query failures. Likely reached end of data or query limit.`);
+          break;
+        }
+        
         totalFailed += batchSize;
         offset += batchSize;
         // Continue to next batch
@@ -175,30 +214,11 @@ app.post('/api/load-opportunities', async (req, res) => {
     console.log(`⭐ Success rate: ${successRate}%`);
     console.log(`⏱️  Duration: ${duration}s`);
     
-    res.json({
-      success: true,
-      stageName,
-      batchSize,
-      dryRun,
-      stats: {
-        processed: totalProcessed,
-        failed: totalFailed,
-        batches: batchCount,
-        successRate: `${successRate}%`,
-        duration: `${duration}s`,
-        recordsPerSecond: (totalProcessed / duration).toFixed(0)
-      }
-    });
-    
-  } catch (error) {
-    console.error('💥 Fatal error:', error);
-    res.status(500).json({
-      success: false,
-      error: error.message,
-      stack: process.env.NODE_ENV === 'development' ? error.stack : undefined
-    });
+  } catch (bgError) {
+    console.error('💥 Background processing error:', bgError);
   }
-});
+}
+
 
 // Status endpoint
 app.get('/api/status', (req, res) => {
