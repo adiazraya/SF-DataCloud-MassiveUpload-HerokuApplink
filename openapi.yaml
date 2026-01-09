@@ -35,6 +35,7 @@ paths:
                   type: string
                   description: Optional - Stage name to filter opportunities (e.g., 'Test7', 'Test8'). If not provided, processes ALL opportunities.
                   example: Test7
+                  nullable: true
                 batchSize:
                   type: integer
                   description: Number of records to process per batch
@@ -42,11 +43,13 @@ paths:
                   minimum: 100
                   maximum: 20000
                   example: 10000
+                  nullable: true
                 dryRun:
                   type: boolean
                   description: If true, simulates processing without upserting to Salesforce
                   default: false
                   example: false
+                  nullable: true
       responses:
         '200':
           description: Processing completed successfully
