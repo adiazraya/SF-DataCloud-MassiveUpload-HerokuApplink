@@ -25,25 +25,23 @@ paths:
         description: Massive data sync from Data Cloud
       x-salesforce-user-mode: user-plus
       requestBody:
-        required: true
+        required: false
         content:
           application/json:
             schema:
               type: object
-              required:
-                - stageName
               properties:
                 stageName:
                   type: string
-                  description: Stage name to filter opportunities (e.g., 'Test7', 'Test8')
+                  description: Optional - Stage name to filter opportunities (e.g., 'Test7', 'Test8'). If not provided, processes ALL opportunities.
                   example: Test7
                 batchSize:
                   type: integer
                   description: Number of records to process per batch
-                  default: 500
+                  default: 10000
                   minimum: 100
-                  maximum: 2000
-                  example: 500
+                  maximum: 20000
+                  example: 10000
                 dryRun:
                   type: boolean
                   description: If true, simulates processing without upserting to Salesforce

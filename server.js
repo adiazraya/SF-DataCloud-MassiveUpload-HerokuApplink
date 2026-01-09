@@ -29,16 +29,14 @@ app.post('/api/load-opportunities', async (req, res) => {
   const startTime = Date.now();
   
   try {
-    const { stageName, batchSize = 500, dryRun = false } = req.body;
+    const { stageName, batchSize = 10000, dryRun = false } = req.body;
     
-    if (!stageName) {
-      return res.status(400).json({
-        success: false,
-        error: 'stageName is required'
-      });
+    console.log(`🚀 Starting massive upload`);
+    if (stageName) {
+      console.log(`📊 Filtering by stage: ${stageName}`);
+    } else {
+      console.log(`📊 Processing ALL opportunities (no stage filter)`);
     }
-    
-    console.log(`🚀 Starting massive upload for stage: ${stageName}`);
     console.log(`📊 Batch size: ${batchSize}, Dry run: ${dryRun}`);
     
     // Initialize Salesforce connection (using AppLink-provided credentials)
@@ -47,8 +45,8 @@ app.post('/api/load-opportunities', async (req, res) => {
       accessToken: SALESFORCE_ACCESS_TOKEN
     });
     
-    // Build Data Cloud query
-    const query = `
+    // Build Data Cloud query - stageName is optional filter
+    let query = `
       SELECT 
         ExternalId__c,
         AccountId__c,
@@ -57,9 +55,14 @@ app.post('/api/load-opportunities', async (req, res) => {
         CloseDate__c,
         Amount__c
       FROM Opportunity_DLO__dll
-      WHERE StageName__c = '${stageName}'
-      ORDER BY ExternalId__c
     `;
+    
+    // Add WHERE clause only if stageName is provided
+    if (stageName) {
+      query += `WHERE StageName__c = '${stageName}'\n`;
+    }
+    
+    query += `ORDER BY ExternalId__c`;
     
     let totalProcessed = 0;
     let totalFailed = 0;
