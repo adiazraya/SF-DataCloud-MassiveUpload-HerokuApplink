@@ -98,7 +98,7 @@ async function processDataInBackground(accessToken, instanceUrl, stageName, batc
         StageName__c,
         CloseDate__c,
         Amount__c
-      FROM Opportunity_DLO__dll
+      FROM ExtOpportunities__dlm
     `;
     
     // Add WHERE clause only if stageName is provided
