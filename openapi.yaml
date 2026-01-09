@@ -1,0 +1,170 @@
+openapi: 3.0.0
+info:
+  title: DataCloud AppLink Sync
+  description: Heroku AppLink API for syncing Data Cloud to Salesforce Core
+  version: 1.0.0
+  contact:
+    name: Alberto Díaz Raya
+    email: alberto.diazraya@example.com
+
+servers:
+  - url: https://YOUR-APP-NAME.herokuapp.com
+    description: Production server
+
+paths:
+  /api/load-opportunities:
+    post:
+      summary: Load opportunities from Data Cloud to Salesforce Core
+      description: |
+        Processes millions of opportunities from Data Cloud and upserts them 
+        to Salesforce Core using Heroku AppLink SDK (avoiding Bulk API limits).
+      operationId: loadOpportunities
+      x-salesforce-action:
+        enabled: true
+        type: external
+        description: Massive data sync from Data Cloud
+      x-salesforce-user-mode: user-plus
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - stageName
+              properties:
+                stageName:
+                  type: string
+                  description: Stage name to filter opportunities (e.g., 'Test7', 'Test8')
+                  example: Test7
+                batchSize:
+                  type: integer
+                  description: Number of records to process per batch
+                  default: 500
+                  minimum: 100
+                  maximum: 2000
+                  example: 500
+                dryRun:
+                  type: boolean
+                  description: If true, simulates processing without upserting to Salesforce
+                  default: false
+                  example: false
+      responses:
+        '200':
+          description: Processing completed successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                    example: true
+                  stageName:
+                    type: string
+                    example: Test7
+                  batchSize:
+                    type: integer
+                    example: 500
+                  dryRun:
+                    type: boolean
+                    example: false
+                  stats:
+                    type: object
+                    properties:
+                      processed:
+                        type: integer
+                        description: Total records processed successfully
+                        example: 1998599
+                      failed:
+                        type: integer
+                        description: Total records that failed
+                        example: 1401
+                      batches:
+                        type: integer
+                        description: Number of batches processed
+                        example: 4000
+                      successRate:
+                        type: string
+                        description: Success rate percentage
+                        example: "99.93%"
+                      duration:
+                        type: string
+                        description: Total processing time
+                        example: "7200s"
+                      recordsPerSecond:
+                        type: string
+                        description: Processing throughput
+                        example: "277"
+        '400':
+          description: Bad request - missing required parameters
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                    example: false
+                  error:
+                    type: string
+                    example: "stageName is required"
+        '500':
+          description: Internal server error
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                    example: false
+                  error:
+                    type: string
+                    example: "Processing failed"
+
+  /api/status:
+    get:
+      summary: Get service status
+      description: Health check endpoint to verify the service is running
+      operationId: getStatus
+      x-salesforce-action:
+        enabled: true
+        type: external
+        description: Check service health
+      x-salesforce-user-mode: user
+      responses:
+        '200':
+          description: Service is healthy
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    example: running
+                  uptime:
+                    type: number
+                    description: Server uptime in seconds
+                    example: 3600
+                  memory:
+                    type: object
+                    description: Memory usage statistics
+                  timestamp:
+                    type: string
+                    format: date-time
+                    example: "2026-01-09T12:00:00Z"
+
+components:
+  schemas:
+    Error:
+      type: object
+      properties:
+        success:
+          type: boolean
+          example: false
+        error:
+          type: string
+          description: Error message
+

@@ -1,0 +1,185 @@
+const express = require('express');
+const { SalesforceClient } = require('@heroku/applink-nodejs');
+
+const app = express();
+app.use(express.json());
+
+const PORT = process.env.PORT || 3000;
+
+// Health check endpoint
+app.get('/', (req, res) => {
+  res.json({
+    status: 'healthy',
+    service: 'DataCloud AppLink Sync',
+    version: '1.0.0',
+    endpoints: {
+      loadOpportunities: 'POST /api/load-opportunities',
+      getStatus: 'GET /api/status'
+    }
+  });
+});
+
+// Main endpoint: Load opportunities from Data Cloud to Salesforce Core
+app.post('/api/load-opportunities', async (req, res) => {
+  const startTime = Date.now();
+  
+  try {
+    const { stageName, batchSize = 500, dryRun = false } = req.body;
+    
+    if (!stageName) {
+      return res.status(400).json({
+        success: false,
+        error: 'stageName is required'
+      });
+    }
+    
+    console.log(`🚀 Starting massive upload for stage: ${stageName}`);
+    console.log(`📊 Batch size: ${batchSize}, Dry run: ${dryRun}`);
+    
+    // Initialize Salesforce client (AppLink SDK)
+    const sf = new SalesforceClient();
+    
+    // Build Data Cloud query
+    const query = `
+      SELECT 
+        ExternalId__c,
+        AccountId__c,
+        Name__c,
+        StageName__c,
+        CloseDate__c,
+        Amount__c
+      FROM Opportunity_DLO__dll
+      WHERE StageName__c = '${stageName}'
+      ORDER BY ExternalId__c
+    `;
+    
+    let totalProcessed = 0;
+    let totalFailed = 0;
+    let batchCount = 0;
+    let offset = 0;
+    const maxRecords = 2000000; // Safety limit
+    
+    // Process in batches
+    while (totalProcessed < maxRecords) {
+      batchCount++;
+      
+      // Query Data Cloud batch
+      console.log(`📦 Batch ${batchCount}: Querying ${batchSize} records from offset ${offset}`);
+      
+      try {
+        const dataCloudQuery = `${query} LIMIT ${batchSize} OFFSET ${offset}`;
+        const result = await sf.query(dataCloudQuery);
+        const records = result.records;
+        
+        if (!records || records.length === 0) {
+          console.log('✅ No more records to process');
+          break;
+        }
+        
+        console.log(`📥 Retrieved ${records.length} records from Data Cloud`);
+        
+        // Transform to Salesforce format
+        const opportunities = records.map(r => ({
+          External_ID__c: r.ExternalId__c,
+          AccountId: r.AccountId__c,
+          Name: r.Name__c,
+          StageName: r.StageName__c,
+          CloseDate: r.CloseDate__c,
+          Amount: r.Amount__c
+        }));
+        
+        if (!dryRun) {
+          // Upsert using AppLink SDK (NOT Bulk API!)
+          console.log(`⬆️  Upserting ${opportunities.length} opportunities...`);
+          
+          try {
+            await sf.upsert('Opportunity', 'External_ID__c', opportunities);
+            totalProcessed += records.length;
+            console.log(`✅ Batch ${batchCount}: ${records.length} records upserted successfully`);
+          } catch (upsertError) {
+            console.error(`❌ Batch ${batchCount} upsert failed:`, upsertError.message);
+            totalFailed += records.length;
+            
+            // Continue processing other batches despite this failure
+          }
+        } else {
+          totalProcessed += records.length;
+          console.log(`🔍 Dry run: Would upsert ${records.length} records`);
+        }
+        
+        offset += batchSize;
+        
+        // Progress update every 10 batches
+        if (batchCount % 10 === 0) {
+          const elapsed = ((Date.now() - startTime) / 1000).toFixed(0);
+          const rate = (totalProcessed / elapsed).toFixed(0);
+          console.log(`📊 Progress: ${totalProcessed} processed, ${totalFailed} failed, ${rate} rec/sec`);
+        }
+        
+      } catch (queryError) {
+        console.error(`❌ Batch ${batchCount} query failed:`, queryError.message);
+        totalFailed += batchSize;
+        offset += batchSize;
+        // Continue to next batch
+      }
+    }
+    
+    const duration = ((Date.now() - startTime) / 1000).toFixed(2);
+    const successRate = totalProcessed > 0 
+      ? ((totalProcessed / (totalProcessed + totalFailed)) * 100).toFixed(2)
+      : 0;
+    
+    console.log(`🎉 Massive upload complete!`);
+    console.log(`📊 Total processed: ${totalProcessed}`);
+    console.log(`❌ Total failed: ${totalFailed}`);
+    console.log(`⭐ Success rate: ${successRate}%`);
+    console.log(`⏱️  Duration: ${duration}s`);
+    
+    res.json({
+      success: true,
+      stageName,
+      batchSize,
+      dryRun,
+      stats: {
+        processed: totalProcessed,
+        failed: totalFailed,
+        batches: batchCount,
+        successRate: `${successRate}%`,
+        duration: `${duration}s`,
+        recordsPerSecond: (totalProcessed / duration).toFixed(0)
+      }
+    });
+    
+  } catch (error) {
+    console.error('💥 Fatal error:', error);
+    res.status(500).json({
+      success: false,
+      error: error.message,
+      stack: process.env.NODE_ENV === 'development' ? error.stack : undefined
+    });
+  }
+});
+
+// Status endpoint
+app.get('/api/status', (req, res) => {
+  res.json({
+    status: 'running',
+    uptime: process.uptime(),
+    memory: process.memoryUsage(),
+    timestamp: new Date().toISOString()
+  });
+});
+
+// Start server
+app.listen(PORT, () => {
+  console.log(`🚀 DataCloud AppLink Sync running on port ${PORT}`);
+  console.log(`📡 Environment: ${process.env.NODE_ENV || 'development'}`);
+  console.log(`✅ Ready to process data!`);
+});
+
+// Graceful shutdown
+process.on('SIGTERM', () => {
+  console.log('🛑 SIGTERM received, shutting down gracefully...');
+  process.exit(0);
+});
+
