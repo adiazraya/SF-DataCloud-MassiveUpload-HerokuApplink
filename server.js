@@ -90,23 +90,24 @@ async function processDataInBackground(accessToken, instanceUrl, stageName, batc
     });
     
     // Build Data Cloud query - stageName is optional filter
+    // Note: Field names must be quoted and use exact casing from Data Cloud
     let query = `
       SELECT 
-        ExternalId__c,
-        AccountId__c,
-        Name__c,
-        StageName__c,
-        CloseDate__c,
-        Amount__c
-      FROM ExtOpportunities__dlm
+        "ExternalId__c",
+        "Account__c",
+        "Name__c",
+        "stagename__c",
+        "CloseDate__c",
+        "Amount__c"
+      FROM "ExtOpportunities__dlm"
     `;
     
     // Add WHERE clause only if stageName is provided
     if (stageName) {
-      query += `WHERE StageName__c = '${stageName}'\n`;
+      query += `WHERE "stagename__c" = '${stageName}'\n`;
     }
     
-    query += `ORDER BY ExternalId__c`;
+    query += `ORDER BY "ExternalId__c"`;
     
     let totalProcessed = 0;
     let totalFailed = 0;
@@ -139,11 +140,12 @@ async function processDataInBackground(accessToken, instanceUrl, stageName, batc
         console.log(`📥 Retrieved ${records.length} records from Data Cloud`);
         
         // Transform to Salesforce format
+        // Data Cloud fields use lowercase for some fields: stagename__c, not StageName__c
         const opportunities = records.map(r => ({
           External_ID__c: r.ExternalId__c,
-          AccountId: r.AccountId__c,
+          AccountId: r.Account__c,
           Name: r.Name__c,
-          StageName: r.StageName__c,
+          StageName: r.stagename__c,  // Note: lowercase in DC
           CloseDate: r.CloseDate__c,
           Amount: r.Amount__c
         }));
