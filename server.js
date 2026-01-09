@@ -130,6 +130,9 @@ async function processDataInBackground(accessToken, instanceUrl, stageName, batc
         // Use SSOT Query API (Single Source of Truth) - the correct endpoint for Data Cloud
         // Documentation: /services/data/vXX.0/ssot/query
         const ssotApiUrl = `${instanceUrl}/services/data/v60.0/ssot/query`;
+        
+        console.log(`🔍 Query: ${dataCloudQuery.substring(0, 200)}...`);
+        
         const response = await axios.post(ssotApiUrl, {
           sql: dataCloudQuery
         }, {
@@ -138,6 +141,10 @@ async function processDataInBackground(accessToken, instanceUrl, stageName, batc
             'Content-Type': 'application/json'
           }
         });
+        
+        console.log(`📋 Response status: ${response.status}`);
+        console.log(`📋 Response keys: ${Object.keys(response.data).join(', ')}`);
+        console.log(`📋 Full response: ${JSON.stringify(response.data).substring(0, 500)}`);
         
         // SSOT API returns: { rowData: [[row1], [row2], ...], metadata: {...} }
         const records = response.data.rowData || [];
