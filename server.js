@@ -126,8 +126,20 @@ async function processDataInBackground(accessToken, instanceUrl, stageName, batc
       
       try {
         const dataCloudQuery = `${query} LIMIT ${batchSize} OFFSET ${offset}`;
-        const result = await conn.query(dataCloudQuery);
-        const records = result.records;
+        
+        // Use Data Cloud CDP Query API (ANSI SQL) instead of jsforce's SOQL query
+        // jsforce.query() doesn't support Data Cloud's quoted field syntax
+        const cdpApiUrl = `${instanceUrl}/services/data/v59.0/query/cdp`;
+        const response = await axios.post(cdpApiUrl, {
+          sql: dataCloudQuery
+        }, {
+          headers: {
+            'Authorization': `Bearer ${accessToken}`,
+            'Content-Type': 'application/json'
+          }
+        });
+        
+        const records = response.data.data || [];
         
         if (!records || records.length === 0) {
           console.log('✅ No more records to process');
@@ -139,15 +151,15 @@ async function processDataInBackground(accessToken, instanceUrl, stageName, batc
         
         console.log(`📥 Retrieved ${records.length} records from Data Cloud`);
         
-        // Transform to Salesforce format
-        // Data Cloud fields use lowercase for some fields: stagename__c, not StageName__c
+        // Transform Data Cloud results to Salesforce format
+        // Data Cloud CDP API returns arrays: [ExternalId__c, Account__c, Name__c, stagename__c, CloseDate__c, Amount__c]
         const opportunities = records.map(r => ({
-          External_ID__c: r.ExternalId__c,
-          AccountId: r.Account__c,
-          Name: r.Name__c,
-          StageName: r.stagename__c,  // Note: lowercase in DC
-          CloseDate: r.CloseDate__c,
-          Amount: r.Amount__c
+          External_ID__c: r[0],  // ExternalId__c
+          AccountId: r[1],        // Account__c
+          Name: r[2],             // Name__c
+          StageName: r[3],        // stagename__c
+          CloseDate: r[4],        // CloseDate__c
+          Amount: r[5]            // Amount__c
         }));
         
         if (!dryRun) {
