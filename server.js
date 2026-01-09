@@ -1,10 +1,15 @@
 const express = require('express');
-const { SalesforceClient } = require('@heroku/applink-nodejs');
+const jsforce = require('jsforce');
+const axios = require('axios');
 
 const app = express();
 app.use(express.json());
 
 const PORT = process.env.PORT || 3000;
+
+// AppLink will provide these environment variables
+const SALESFORCE_ACCESS_TOKEN = process.env.SALESFORCE_ACCESS_TOKEN;
+const SALESFORCE_INSTANCE_URL = process.env.SALESFORCE_INSTANCE_URL;
 
 // Health check endpoint
 app.get('/', (req, res) => {
@@ -36,8 +41,11 @@ app.post('/api/load-opportunities', async (req, res) => {
     console.log(`🚀 Starting massive upload for stage: ${stageName}`);
     console.log(`📊 Batch size: ${batchSize}, Dry run: ${dryRun}`);
     
-    // Initialize Salesforce client (AppLink SDK)
-    const sf = new SalesforceClient();
+    // Initialize Salesforce connection (using AppLink-provided credentials)
+    const conn = new jsforce.Connection({
+      instanceUrl: SALESFORCE_INSTANCE_URL,
+      accessToken: SALESFORCE_ACCESS_TOKEN
+    });
     
     // Build Data Cloud query
     const query = `
@@ -68,7 +76,7 @@ app.post('/api/load-opportunities', async (req, res) => {
       
       try {
         const dataCloudQuery = `${query} LIMIT ${batchSize} OFFSET ${offset}`;
-        const result = await sf.query(dataCloudQuery);
+        const result = await conn.query(dataCloudQuery);
         const records = result.records;
         
         if (!records || records.length === 0) {
@@ -89,13 +97,25 @@ app.post('/api/load-opportunities', async (req, res) => {
         }));
         
         if (!dryRun) {
-          // Upsert using AppLink SDK (NOT Bulk API!)
+          // Upsert using JSForce (uses standard DML, not Bulk API jobs)
           console.log(`⬆️  Upserting ${opportunities.length} opportunities...`);
           
           try {
-            await sf.upsert('Opportunity', 'External_ID__c', opportunities);
-            totalProcessed += records.length;
-            console.log(`✅ Batch ${batchCount}: ${records.length} records upserted successfully`);
+            const upsertResult = await conn.sobject('Opportunity').upsert(opportunities, 'External_ID__c');
+            
+            // Count successes and failures
+            const successCount = upsertResult.filter(r => r.success).length;
+            const failureCount = upsertResult.filter(r => !r.success).length;
+            
+            totalProcessed += successCount;
+            totalFailed += failureCount;
+            
+            console.log(`✅ Batch ${batchCount}: ${successCount} success, ${failureCount} failed`);
+            
+            if (failureCount > 0) {
+              const errors = upsertResult.filter(r => !r.success).map(r => r.errors[0].message);
+              console.error(`❌ Errors: ${errors.slice(0, 3).join(', ')}${errors.length > 3 ? '...' : ''}`);
+            }
           } catch (upsertError) {
             console.error(`❌ Batch ${batchCount} upsert failed:`, upsertError.message);
             totalFailed += records.length;
