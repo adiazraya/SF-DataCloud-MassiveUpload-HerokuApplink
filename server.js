@@ -127,9 +127,9 @@ async function processDataInBackground(accessToken, instanceUrl, stageName, batc
       try {
         const dataCloudQuery = `${query} LIMIT ${batchSize} OFFSET ${offset}`;
         
-        // Use Data Cloud CDP Query API (ANSI SQL) instead of jsforce's SOQL query
-        // jsforce.query() doesn't support Data Cloud's quoted field syntax
-        const cdpApiUrl = `${instanceUrl}/services/data/v59.0/query/cdp`;
+        // Use Data Cloud ANSI SQL Query API (same as ConnectApi.CdpQuery.queryAnsiSqlV2 in Apex)
+        // Endpoint: /services/data/vXX.0/query/ansi-sql
+        const cdpApiUrl = `${instanceUrl}/services/data/v59.0/query/ansi-sql`;
         const response = await axios.post(cdpApiUrl, {
           sql: dataCloudQuery
         }, {
