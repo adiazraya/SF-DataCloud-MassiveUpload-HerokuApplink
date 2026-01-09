@@ -63,19 +63,37 @@ public class MassiveUploadInvoker {
     }
     
     /**
-     * Manual HTTP callout approach (before External Service is set up)
-     * Replace YOUR-APP-NAME with your actual Heroku app name
+     * Manual HTTP callout approach with session credentials
+     * This passes Salesforce credentials to Heroku AppLink
      */
     private static void invokeViaHttpCallout(Map<String, Object> requestBody) {
+        // Get current user's session ID and instance URL
+        String sessionId = UserInfo.getSessionId();
+        String instanceUrl = URL.getOrgDomainUrl().toExternalForm();
+        
         HttpRequest req = new HttpRequest();
-        req.setEndpoint('callout:DataCloudSyncNamedCredential'); // Set up Named Credential first
+        // IMPORTANT: Replace with your actual Heroku app URL
+        req.setEndpoint('https://datacloud-sync-adr-2a48ceecf364.herokuapp.com/api/load-opportunities');
         req.setMethod('POST');
         req.setHeader('Content-Type', 'application/json');
+        
+        // Pass Salesforce credentials via headers (AppLink convention)
+        req.setHeader('x-sfdc-authorization', sessionId);
+        req.setHeader('x-sfdc-instance-url', instanceUrl);
+        req.setHeader('Authorization', 'Bearer ' + sessionId);
+        
         req.setBody(JSON.serialize(requestBody));
         req.setTimeout(120000); // 2 minute timeout
         
+        System.debug('🔐 Instance URL: ' + instanceUrl);
+        System.debug('🔐 Session ID: ' + (sessionId != null ? 'Present' : 'Missing'));
+        System.debug('📤 Request Body: ' + JSON.serialize(requestBody));
+        
         Http http = new Http();
         HttpResponse res = http.send(req);
+        
+        System.debug('📥 Response Code: ' + res.getStatusCode());
+        System.debug('📥 Response Body: ' + res.getBody());
         
         if (res.getStatusCode() >= 200 && res.getStatusCode() < 300) {
             System.debug('✅ Response: ' + res.getBody());
