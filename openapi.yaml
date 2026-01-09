@@ -8,7 +8,7 @@ info:
     email: alberto.diazraya@example.com
 
 servers:
-  - url: https://YOUR-APP-NAME.herokuapp.com
+  - url: https://datacloud-sync-adr-2a48ceecf364.herokuapp.com
     description: Production server
 
 paths:
