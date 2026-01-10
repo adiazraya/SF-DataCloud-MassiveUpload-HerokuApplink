@@ -172,15 +172,19 @@ async function processDataInBackground(accessToken, instanceUrl, stageName, batc
         }));
         
         if (!dryRun) {
-          // Upsert using JSForce (uses standard DML, not Bulk API jobs)
-          console.log(`⬆️  Upserting ${opportunities.length} opportunities...`);
+          // Upsert using Bulk API 2.0 via JSForce
+          console.log(`⬆️  Upserting ${opportunities.length} opportunities via Bulk API 2.0...`);
           
           try {
-            const upsertResult = await conn.sobject('Opportunity').upsert(opportunities, 'External_ID__c');
+            // Use JSForce's bulk.load() which uses Bulk API 2.0
+            // This is asynchronous and handles large batches properly
+            const bulkResult = await conn.bulk.load('Opportunity', 'upsert', {
+              extIdField: 'External_ID__c'
+            }, opportunities);
             
             // Count successes and failures
-            const successCount = upsertResult.filter(r => r.success).length;
-            const failureCount = upsertResult.filter(r => !r.success).length;
+            const successCount = bulkResult.filter(r => r.success).length;
+            const failureCount = bulkResult.filter(r => !r.success).length;
             
             totalProcessed += successCount;
             totalFailed += failureCount;
@@ -188,8 +192,8 @@ async function processDataInBackground(accessToken, instanceUrl, stageName, batc
             console.log(`✅ Batch ${batchCount}: ${successCount} success, ${failureCount} failed`);
             
             if (failureCount > 0) {
-              const errors = upsertResult.filter(r => !r.success).map(r => r.errors[0].message);
-              console.error(`❌ Errors: ${errors.slice(0, 3).join(', ')}${errors.length > 3 ? '...' : ''}`);
+              const errors = bulkResult.filter(r => !r.success).map(r => r.errors ? r.errors.join(', ') : 'Unknown error');
+              console.error(`❌ Errors: ${errors.slice(0, 3).join(' | ')}${errors.length > 3 ? '...' : ''}`);
             }
           } catch (upsertError) {
             console.error(`❌ Batch ${batchCount} upsert failed:`, upsertError.message);
