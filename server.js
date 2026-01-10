@@ -172,31 +172,71 @@ async function processDataInBackground(accessToken, instanceUrl, stageName, batc
         }));
         
         if (!dryRun) {
-          // Upsert using Bulk API 2.0 via JSForce
-          console.log(`⬆️  Upserting ${opportunities.length} opportunities via Bulk API 2.0...`);
+          // Fire-and-forget Bulk API 2.0 job submission
+          console.log(`⬆️  Submitting Bulk API 2.0 job for ${opportunities.length} opportunities (fire-and-forget)...`);
           
           try {
-            // Use JSForce's bulk.load() which uses Bulk API 2.0
-            // This is asynchronous and handles large batches properly
-            const bulkResult = await conn.bulk.load('Opportunity', 'upsert', {
-              extIdField: 'External_ID__c'
-            }, opportunities);
+            // Create Bulk API 2.0 job
+            const jobResponse = await axios.post(
+              `${instanceUrl}/services/data/v60.0/jobs/ingest`,
+              {
+                object: 'Opportunity',
+                externalIdFieldName: 'External_ID__c',
+                operation: 'upsert',
+                lineEnding: 'LF'
+              },
+              {
+                headers: {
+                  'Authorization': `Bearer ${accessToken}`,
+                  'Content-Type': 'application/json'
+                }
+              }
+            );
             
-            // Count successes and failures
-            const successCount = bulkResult.filter(r => r.success).length;
-            const failureCount = bulkResult.filter(r => !r.success).length;
+            const jobId = jobResponse.data.id;
+            console.log(`📝 Created job: ${jobId}`);
             
-            totalProcessed += successCount;
-            totalFailed += failureCount;
+            // Convert opportunities to CSV
+            const csvHeader = 'External_ID__c,AccountId,Name,StageName,CloseDate,Amount\n';
+            const csvRows = opportunities.map(opp => {
+              return `${opp.External_ID__c},${opp.AccountId},"${opp.Name.replace(/"/g, '""')}",${opp.StageName},${opp.CloseDate},${opp.Amount}`;
+            }).join('\n');
+            const csvData = csvHeader + csvRows;
             
-            console.log(`✅ Batch ${batchCount}: ${successCount} success, ${failureCount} failed`);
+            // Upload CSV data
+            await axios.put(
+              `${instanceUrl}/services/data/v60.0/jobs/ingest/${jobId}/batches`,
+              csvData,
+              {
+                headers: {
+                  'Authorization': `Bearer ${accessToken}`,
+                  'Content-Type': 'text/csv'
+                }
+              }
+            );
             
-            if (failureCount > 0) {
-              const errors = bulkResult.filter(r => !r.success).map(r => r.errors ? r.errors.join(', ') : 'Unknown error');
-              console.error(`❌ Errors: ${errors.slice(0, 3).join(' | ')}${errors.length > 3 ? '...' : ''}`);
-            }
+            // Close job (mark as ready for processing)
+            await axios.patch(
+              `${instanceUrl}/services/data/v60.0/jobs/ingest/${jobId}`,
+              { state: 'UploadComplete' },
+              {
+                headers: {
+                  'Authorization': `Bearer ${accessToken}`,
+                  'Content-Type': 'application/json'
+                }
+              }
+            );
+            
+            console.log(`🚀 Job ${jobId} submitted successfully (${opportunities.length} records)`);
+            totalProcessed += records.length;
+            
+            // Don't wait for job completion - move to next batch immediately!
+            
           } catch (upsertError) {
-            console.error(`❌ Batch ${batchCount} upsert failed:`, upsertError.message);
+            console.error(`❌ Batch ${batchCount} job submission failed:`, upsertError.message);
+            if (upsertError.response) {
+              console.error(`   Response: ${JSON.stringify(upsertError.response.data)}`);
+            }
             totalFailed += records.length;
             
             // Continue processing other batches despite this failure
@@ -208,11 +248,11 @@ async function processDataInBackground(accessToken, instanceUrl, stageName, batc
         
         offset += batchSize;
         
-        // Progress update every 10 batches
-        if (batchCount % 10 === 0) {
+        // Progress update every 25 batches
+        if (batchCount % 25 === 0) {
           const elapsed = ((Date.now() - startTime) / 1000).toFixed(0);
           const rate = (totalProcessed / elapsed).toFixed(0);
-          console.log(`📊 Progress: ${totalProcessed} processed, ${totalFailed} failed, ${rate} rec/sec`);
+          console.log(`📊 Progress: ${batchCount} jobs submitted, ${totalProcessed} records queued, ${totalFailed} failed, ${rate} rec/sec`);
         }
         
       } catch (queryError) {
