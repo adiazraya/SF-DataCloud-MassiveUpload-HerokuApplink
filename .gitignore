@@ -36,6 +36,13 @@ pip-delete-this-directory.txt
 logs/
 *.log
 
+# Salesforce DX
+.sfdx/
+.localdevserver/
+
+# Error logs
+publish_error.log
+
 # Misc
 .cache/
 .tmp/
